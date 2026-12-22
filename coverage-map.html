@@ -3,12 +3,15 @@
 
 <head>
 
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
 <title>SHOWY Coverage Map</title>
 
 
 
 <link rel="stylesheet"
-href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 
 <style>
 
@@ -174,10 +177,10 @@ padding:10px;
 </style>
 
 <link rel="stylesheet"
-href="https://unpkg.com/leaflet.markercluster/dist/MarkerCluster.css">
+href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
 
 <link rel="stylesheet"
-href="https://unpkg.com/leaflet.markercluster/dist/MarkerCluster.Default.css">
+href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
 
 </head>
 
@@ -244,9 +247,9 @@ onclick="filterPins('branding')">
 🎯
 </button>
 
-<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
-<script src="https://unpkg.com/leaflet.markercluster/dist/leaflet.markercluster.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 
 <script>
 
@@ -614,15 +617,11 @@ allMarkers.push(marker);
 
 }
 
-loadPins();
+map.setView([13.2369,77.7077],13);
 
 map.addLayer(markers);
 
-document
-.getElementById('btnAll')
-.classList.add('active');
-
-setTimeout(() => {
+loadPins().then(()=>{
 
     if(markers.getLayers().length > 0){
 
@@ -633,7 +632,13 @@ setTimeout(() => {
 
     }
 
-},1000);
+});
+
+document
+.getElementById('btnAll')
+.classList.add('active');
+
+
 
 document
 
