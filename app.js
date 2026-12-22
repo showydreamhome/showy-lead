@@ -16,8 +16,9 @@ const FORMS={
   {id:"clientName",label:"Client name"},
   {id:"whatsapp",label:"Client's WhatsApp number",type:"tel",check:"Enter a 10-digit mobile number, or leave it empty",hint:"Leave empty if you didn't get it"},
   {id:"service",label:"What do they need?",type:"multi",opts:["Interiors","Construction","Home Automation","Painting","False Ceiling","Electrical","Plumbing","UPVC","Solar","CCTV"]},
+  {id:"voice",type:"voice",label:"Voice note",hint:"Quicker than typing"},
   {id:"remarks",label:"Remarks",type:"area",hint:"Budget, timing, when to call back"}],
- more:[{id:"voice",type:"voice",label:"Voice note"},{id:"propertyName",label:"Property name"},
+ more:[{id:"propertyName",label:"Property name"},
   {id:"propertyType",label:"Property type",type:"one",opts:["Apartment","Villa","Individual House","Commercial","Office"]},
   {id:"staffDetails1",label:"Watchman or staff contact"},{id:"staffDetails2",label:"Another staff contact"},
   {id:"phone",label:"Client's other phone number",type:"tel"},{id:"email",label:"Email",type:"email"},
@@ -73,6 +74,7 @@ const panel=$("#panel"),ICON={
  wa:'<svg viewBox="0 0 24 24"><path d="M4 20l1.300-4A8 8 0 1 1 8 18.700z"/><path d="M9 9c0 3 3 6 6 6l1-2-2-1-1 1c-1 0-2-1-2-2l1-1-1-2z"/></svg>',
  back:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',cam:'<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/></svg>',
  call:'<svg viewBox="0 0 24 24"><path d="M6 3h3l2 5-2.500 2a12 12 0 0 0 5.500 5.500L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z"/></svg>',
+ pen:'<svg viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg>',
  go:'<svg viewBox="0 0 24 24"><path d="M12 3l8 18-8-4-8 4z"/></svg>',
  ok:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>'};
 const STATUS=["New","Contacted","Site visit","Designing","Quotation","Won","Making","Installing","Completed","Lost"];
@@ -87,6 +89,8 @@ const missing=i=>i.type==="lead"&&isOpen(i)?[!i.clientName&&"name",!tel(i)&&"num
 const linkOf=i=>/^[A-Z]+-\d{13,}$/.test(i.leadID||"")?i.leadID:i.ref;
 const byKey=k=>items.find(x=>x.key===k)||items.find(x=>x.leadID&&"q"+x.leadID===k);
 const vendorsAt=i=>items.filter(x=>x.type==="vendor"&&x.f?.siteRef&&x.f.siteRef===linkOf(i));
+const PLACES={today:"Today",list:"List",near:"Near me",map:"Map"};let from="list";
+const TOUCH=matchMedia("(pointer:coarse)").matches;
 const metres=(a,b,c,d)=>{const r=Math.PI/180,s=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 12742000*Math.asin(Math.sqrt(s))};
 const far=m=>m<1000?`${Math.max(10,Math.round(m/10)*10)} m`:`${(m/1000).toFixed(m<10000?1:0)} km`;
 const dirs=i=>`https://www.google.com/maps/dir/?api=1&destination=${Number(i.lat)},${Number(i.lng)}`;
@@ -200,7 +204,7 @@ function drawWait(){
  const s=$("#sent");if(s)s.textContent=queue.some(q=>q.id===s.dataset.id)?sending&&!off?"Saved on this phone. Sending…":"Saved on this phone. It will be sent when the internet is back.":"Sent.";
 }
 addEventListener("online",()=>{offline=false;sync().then(()=>load(true))});addEventListener("offline",drawWait);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&(queue.length||offline))sync().then(()=>offline||!queue.length?load(true):0)});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&(queue.length||offline||(store.get("token")&&Date.now()-stamp>120000)))sync().then(()=>offline||!queue.length?load(true):0)});
 setInterval(()=>{if(!document.hidden&&queue.length)sync()},60000);
 
 /* ---------- sign in: email and password, once per phone ---------- */
@@ -274,14 +278,14 @@ function rows(){const r=$("#rows"),s=shown();if(filter==="meeting")s.sort((a,b)=
 function drawItem(key){key=decodeURIComponent(key);
  const i=byKey(key);if(!i)return state==="loading"?drawList():location.replace("#list");
  const m=num(i),c=tel(i),can=i.ref&&!i.pending,p=safeUrl(i.photoURL),v=safeUrl(i.voiceURL);
+ const bar=(c?`<a href="tel:+91${c}">${ICON.call}Call</a>`:"")+(m?`<a class="w" href="#msg/${encodeURIComponent(i.key)}">${ICON.wa}WhatsApp</a>`:"")+(placeUrl(i)?`<a target="_blank" rel="noopener" href="${esc(placeUrl(i))}">${ICON.go}Directions</a>`:"")+(i.type==="lead"&&i.ref?`<button type="button" id="toFu">${ICON.pen}Update</button>`:"");
  const d=[["Day",i.type==="meeting"&&whenText(i)],["Reason",i.f?.reason],["Company",i.f?.company],["Who will go",i.type==="meeting"&&both(i)],["What happened",i.f?.outcome],["Work",i.f?.vendorType],["Met at",i.f?.siteName],["Site stage",i.f?.siteStage],["Who we met",i.f?.metWho],["Interest",i.f?.interest],["Client",i.clientName],["WhatsApp",i.whatsapp],["Needs",i.service],["Builder",i.builderName],["Project type",i.projectType],["Branding type",i.brandingType],["Visibility",i.visibility],["Phone",i.f?.phone],["Email",i.f?.email],[i.type==="meeting"?"Location":"Address",i.f?.address],["Property type",i.f?.propertyType],["Grade",i.f?.grade],["Cost per sq ft",i.f?.costSqft],["Staff contact 1",i.f?.staffDetails1],["Staff contact 2",i.f?.staffDetails2],["Worker contacts",i.f?.constructionWorker],["Stage of work",i.f?.projectStage],["Units",i.f?.units],["Added by",[i.type==="meeting"?i.capturedBy:both(i),i.addedOn&&nice(i.addedOn)].filter(Boolean).join(", ")],["Remarks",i.remarks]].filter(x=>x[1]&&x[1]!=="-");
- panel.innerHTML=`<a class="back" href="#list">${ICON.back}List</a><h1>${esc(nameOf(i))}</h1>${p?`<img class="hero" src="${esc(p)}" alt="Photo of ${esc(i.title)}">`:""}
- <div class="acts">${m?`<a class="w" href="#msg/${encodeURIComponent(i.key)}">WhatsApp</a>`:""}${c?`<a href="tel:+91${c}">Call</a>`:""}${placeUrl(i)?`<a target="_blank" rel="noopener" href="${esc(placeUrl(i))}">Directions</a>`:""}${i.type==="lead"&&i.ref?'<button type="button" id="toFu">Add update</button>':""}${can?`<a href="#edit/${encodeURIComponent(i.key)}">Edit details</a>`:""}</div>
+ panel.innerHTML=`<div class="headrow"><a class="back" href="#${from}">${ICON.back}${PLACES[from]}</a>${can?`<a class="back" href="#edit/${encodeURIComponent(i.key)}">Edit details</a>`:""}</div><h1>${esc(nameOf(i))}</h1>${p?`<img class="hero" src="${esc(p)}" alt="Photo of ${esc(i.title)}">`:""}
  ${i.pending?`<p class="note">Saved on this phone and waiting to send. You can edit it after it is sent.</p>`:""}${i.type==="lead"&&!tel(i)?`<p class="note"><b>No client number yet.</b> ${vendorsAt(i).length?"Ask one of the vendors below":i.f?.staffDetails1?"Ask "+esc(i.f.staffDetails1):"Ask the watchman or a vendor at the site"}${can?`, then <a href="#edit/${encodeURIComponent(i.key)}">add it here</a>`:""}.</p>`:""}
  ${i.type==="lead"&&i.ref?followCard(i):""}
  ${i.type==="meeting"?meetCard(i):""}
  ${hasLoc(i)||i.type==="meeting"?"":'<p class="note">This record was saved without a location, so it isn\'t on the map.</p>'}
- <dl>${d.map(([a,b])=>`<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join("")}${v?`<div><dt>Voice note</dt><dd><audio controls src="${esc(v)}"></audio></dd></div>`:""}</dl>${isAdmin()&&can?`<div id="delBox"><button type="button" class="plain danger" id="del">Delete ${KIND[i.type].toLowerCase()}</button></div>`:""}`;
+ <dl>${d.map(([a,b])=>`<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join("")}${v?`<div><dt>Voice note</dt><dd><audio controls src="${esc(v)}"></audio></dd></div>`:""}</dl>${isAdmin()&&can?`<div id="delBox"><button type="button" class="plain danger" id="del">Delete ${KIND[i.type].toLowerCase()}</button></div>`:""}${bar?`<div class="actbar">${bar}</div>`:""}`;
  if($("#del"))$("#del").onclick=()=>askDelete(i);
  if($("#fu"))followForm(i);if($("#mt"))meetForm(i);if($("#mtBack"))meetDone(i);
  if($("#toFu"))$("#toFu").onclick=()=>{$("#fu").scrollIntoView();$("[name=kind]").focus({preventScroll:true})};
@@ -452,13 +456,13 @@ function field(f,cur){
  const h=f.hint?` <small id="h-${f.id}">${f.hint}</small>`:"";
  const chips=(t)=>`<fieldset class="field"><legend>${f.label}${h}</legend><div class="chips">${[...f.opts,...cur].map(o=>`<label class="chip"><input type="${t}" name="${f.id}" value="${esc(o)}"><span>${esc(o)}</span></label>`).join("")}</div></fieldset>`;
  if(f.type==="multi")return chips("checkbox");if(f.type==="one")return chips("radio");
- if(f.type==="voice")return `<div class="field"><label>${f.label}</label><button type="button" class="plain" id="rec">Record</button> <span id="recMsg" role="status"></span><audio id="recPlay" controls hidden></audio></div>`;
- const c=f.type==="area"?`<textarea id="${f.id}" name="${f.id}"></textarea>`:f.type==="team"?`<select id="${f.id}" name="${f.id}"><option value="">Nobody</option>${TEAM.filter(t=>f.id!=="marketing2"||form?.it||t!==store.get("me")).map(t=>`<option>${esc(t)}</option>`).join("")}</select>`:`<input id="${f.id}" name="${f.id}" type="${f.type||"text"}" autocomplete="off" ${f.mode?`inputmode="${f.mode}"`:""} ${f.need?'aria-required="true"':""}>`,e=f.need||f.check;
+ if(f.type==="voice")return `<div class="field"><label>${f.label}${h}</label><button type="button" class="plain" id="rec">Record</button> <span id="recMsg" role="status"></span><audio id="recPlay" controls hidden></audio></div>`;
+ const c=f.type==="area"?`<textarea id="${f.id}" name="${f.id}"></textarea>`:f.type==="team"?`<select id="${f.id}" name="${f.id}"><option value="">Nobody</option>${TEAM.filter(t=>f.id!=="marketing2"||form?.it||t!==store.get("me")).map(t=>`<option>${esc(t)}</option>`).join("")}</select>`:`<input id="${f.id}" name="${f.id}" type="${f.type||"text"}" autocomplete="off" enterkeyhint="next" ${f.type?"":`autocapitalize="${/name|company/i.test(f.id)?"words":"sentences"}"`} ${f.mode?`inputmode="${f.mode}"`:""} ${f.need?'aria-required="true"':""}>`,e=f.need||f.check;
  return `<div class="field" data-field="${f.id}"><label for="${f.id}">${f.label}${h}</label>${c}${e?`<p class="err" id="e-${f.id}" role="alert"></p>`:""}</div>`}
 // The builder, engineer, contractor or watchman met at a site is also saved as a vendor, linked to the lead.
 const MET=["metName","metPhone","metWork"],isContact=w=>!!w&&w!=="Owner"&&w!=="Nobody";
 const metBox=()=>`<div class="card" id="metBox" hidden><h2 id="metTitle"></h2><p class="hintline left">Also saved in Vendors, linked to this site. Leave empty if you didn't get the details.</p>
- <div class="field"><label for="metName">Name</label><input id="metName" name="metName" autocomplete="off"></div>
+ <div class="field"><label for="metName">Name</label><input id="metName" name="metName" autocomplete="off" autocapitalize="words" enterkeyhint="next"></div>
  <div class="field" data-field="metPhone"><label for="metPhone">Phone number</label><input id="metPhone" name="metPhone" type="tel" autocomplete="off"><p class="err" id="e-metPhone" role="alert"></p></div><p class="note" id="metKnown" role="status" hidden></p>
  <div class="field"><label for="metWork">What work do they do?</label><select id="metWork" name="metWork">${FORMS.vendor.main.find(x=>x.id==="vendorType").opts.map(o=>`<option>${o}</option>`).join("")}</select></div></div>`;
 const knownVendor=p=>mobile(p)&&items.find(x=>x.type==="vendor"&&tel(x)===mobile(p));
@@ -471,7 +475,7 @@ function drawForm(type,it,site){
  const fv=x=>it&&x.id==="marketing2"&&!isAdmin()?"":field(x,it?.f?.[x.id]),extra=it&&isAdmin()&&!def.plan?[{id:OWNER[type],label:"Assigned to",type:"team"}]:[];
  panel.innerHTML=`<a class="back" href="${it?"#item/"+encodeURIComponent(it.key):"#add"}">${ICON.back}${it?"Cancel":"Back"}</a><h1>${it?"Edit "+esc(nameOf(it)):def.title}</h1><form class="f" novalidate>
  <div id="draft"></div>${it||!def.tip?"":`<p class="tip">${def.tip}</p>`}
- ${def.plan?"":`<div class="field"><label for="photo">Photo</label><div class="photo" id="photoBox">${ICON.cam}<span>${def.photo||"Take or choose a photo"}</span><input id="photo" type="file" accept="image/*"></div></div>
+ ${def.plan?"":`<div class="field"><label for="photo">Photo</label><div class="photo" id="photoBox">${ICON.cam}<span>${def.photo||(TOUCH?"Take a photo":"Take or choose a photo")}</span><input id="photo" type="file" accept="image/*" ${TOUCH?'capture="environment"':""}></div>${TOUCH?'<div class="plain gallery">Choose from gallery<input id="gallery" type="file" accept="image/*" aria-label="Choose a photo from the gallery"></div>':""}</div>
  <div class="field"><label>Location</label><div class="loc"><p id="locMsg" role="status">Finding where you are…</p><div class="mini" id="mini" hidden></div><button type="button" class="plain" id="reloc" hidden>Try again</button></div></div>`}
  <div id="dup" role="alert"></div>
  ${[...def.main,...extra].map(x=>fv(x)+(x.id==="metWho"&&!(it&&vendorsAt(it).length)?metBox():"")).join("")}
@@ -486,8 +490,9 @@ function drawForm(type,it,site){
  metToggle(f,!saved);
  f.oninput=e=>{if(/^met(Who|Phone)$/.test(e.target.name))metToggle(f,e.target.name==="metWho");const d=values(f);if(!it)store.set("draft."+type,Object.values(d).some(v=>v.length)?JSON.stringify(d):null);const b=e.target.closest(".bad");if(b){b.classList.remove("bad");$(".err",b).textContent=""}};
  f.onsubmit=e=>{e.preventDefault();save(f)};
+ if(TOUCH)f.onkeydown=e=>{const box="input:not([type=radio],[type=checkbox],[type=file])";if(e.key!=="Enter"||!e.target.matches(box))return;e.preventDefault();const all=$$(box+",textarea,select",f).filter(x=>x.offsetWidth),n=all[all.indexOf(e.target)+1];n?n.focus():e.target.blur()};
  if(def.plan)return;
- $("#photo").onchange=e=>{const p=e.target.files[0];if(!p)return;form.photo=p;const u=URL.createObjectURL(p);$("#photoBox svg")?.remove();$("#photoBox img")?.remove();$("#photoBox span").hidden=true;$("#photoBox").insertAdjacentHTML("afterbegin",`<img alt="Your photo. Tap to change it." src="${u}">`)};
+ const usePhoto=e=>{const p=e.target.files[0];if(!p)return;form.photo=p;const u=URL.createObjectURL(p);$("#photoBox svg")?.remove();$("#photoBox img")?.remove();$("#photoBox span").hidden=true;$("#photoBox").insertAdjacentHTML("afterbegin",`<img alt="Your photo. Tap to change it." src="${u}">`)};$("#photo").onchange=usePhoto;if($("#gallery"))$("#gallery").onchange=usePhoto;
  $("#reloc").onclick=locate;if($("#rec"))$("#rec").onclick=record;
  if(!it)locate();else if(hasLoc(it)){showSpot(form,+it.lat,+it.lng);$("#locMsg").textContent=(it.f.address?it.f.address+". ":"")+"Drag the pin to correct it.";$("#reloc").textContent="Use my location";$("#reloc").hidden=false}else{$("#locMsg").textContent="No location saved. If you are at the site now, add it.";$("#reloc").textContent="Use my location";$("#reloc").hidden=false}
 }
@@ -501,7 +506,7 @@ function locate(){
 function showSpot(me,la,ln){
  $("#mini").hidden=false;
  if(me.mini){me.mini.setView([la,ln],17);me.pin.setLatLng([la,ln]);return}
- me.mini=L.map("mini",{zoomControl:false,scrollWheelZoom:false}).setView([la,ln],17);tiles().addTo(me.mini);
+ me.mini=L.map("mini",{zoomControl:false,scrollWheelZoom:false,dragging:!TOUCH}).setView([la,ln],17);tiles().addTo(me.mini);
  me.pin=L.marker([la,ln],{draggable:true,icon:pinIcon(me.type)}).addTo(me.mini);me.pin.on("dragend",()=>{const p=me.pin.getLatLng();place(me,p.lat,p.lng)});
 }
 async function place(me,la,ln){
@@ -587,7 +592,9 @@ function route(){
  if(a==="edit"){const x=byKey(decodeURIComponent(b));if(x)drawForm(x.type,x);else if(state==="loading"){document.body.dataset.view="list";drawList()}else location.replace("#list")}else if(a==="add"&&b)drawForm(b,null,c&&decodeURIComponent(c));else if(a==="near")drawNear();else if(a==="msg")drawMsg(b);else if(a==="deleted")drawDeleted();else if(a==="admin")drawAdmin();else if(a==="add")drawPick();else if(a==="item")drawItem(b);else if(a==="list")drawList();else if(a==="summary")drawSummary();else if(a==="map"){}else{drawToday();addInstall(panel)}
  if(a!=="list")panel.scrollTop=0;map.invalidateSize();fit();
 }
-addEventListener("hashchange",route);
+const scrolls={};
+addEventListener("hashchange",e=>{const page=u=>(new URL(u).hash.slice(1)||"today").split("/")[0],a=page(e.oldURL),b=page(e.newURL);
+ if(PLACES[a]&&a!=="map")scrolls[a]=panel.scrollTop;if(PLACES[a]&&b==="item")from=a;route();if(PLACES[b]&&/^(item|msg|edit|map)$/.test(a))panel.scrollTop=scrolls[b]||0});
 $("#demoTag").hidden=!DEMO;drawMe();
 if("serviceWorker" in navigator&&(!DEMO||/[?&]sw\b/.test(location.search)))navigator.serviceWorker.register("sw.js").catch(()=>{});
 (async()=>{

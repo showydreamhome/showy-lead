@@ -1,5 +1,5 @@
 /* Keeps the CRM pages on the phone so it opens without internet. Client data is not kept here. */
-const NAME="showy-crm-5",LIB="https://unpkg.com/";
+const NAME="showy-crm-6",LIB="https://unpkg.com/";
 const FILES=["./","index.html","style.css","app.js","manifest.webmanifest","icon-192.png","icon-180.png",LIB+"leaflet@1.9.4/dist/leaflet.css",LIB+"leaflet@1.9.4/dist/leaflet.js",LIB+"leaflet.markercluster@1.5.3/dist/MarkerCluster.css",LIB+"leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css",LIB+"leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"];
 self.addEventListener("install",e=>e.waitUntil(caches.open(NAME).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith("showy-crm-")&&x!==NAME).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
