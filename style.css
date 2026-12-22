@@ -158,3 +158,4 @@ h2 b{font-weight:400;color:var(--muted)}
 
 .install{margin-top:20px;text-align:center}.install p{color:var(--muted);margin-top:8px}.logo{display:block;border-radius:16px;margin-bottom:14px}.away{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}.bigpin{letter-spacing:.04em;overflow-wrap:anywhere}
 .linkish{background:none;border:0;padding:8px 4px;color:inherit;font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
+#metBox{margin-bottom:20px}.hintline.left{text-align:left;margin:0 0 14px}.card[hidden]{display:none}

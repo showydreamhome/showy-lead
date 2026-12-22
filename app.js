@@ -25,7 +25,7 @@ const FORMS={
   {id:"constructionWorker",label:"Worker contacts",hint:"Better: save each one as a vendor"}]},
  vendor:{title:"New vendor or engineer",tip:"In a hurry? A photo of the visiting card is enough.",photo:"Photo of the visiting card or their work",place:"vendorName",main:[
   {id:"vendorName",label:"Name"},{id:"phone",label:"Phone number",type:"tel",check:"Enter a 10-digit mobile number, or leave it empty"},
-  {id:"vendorType",label:"What work do they do?",type:"multi",opts:["Engineer","Mason","Carpenter","Electrician","Plumber","Painter","Tiles","False ceiling","Fabricator","Glass and UPVC","Material supplier","Contractor","Other"]},
+  {id:"vendorType",label:"What work do they do?",type:"multi",opts:["Builder","Engineer","Mason","Carpenter","Electrician","Plumber","Painter","Tiles","False ceiling","Fabricator","Glass and UPVC","Material supplier","Contractor","Watchman","Other"]},
   {id:"siteName",label:"Where did you meet?"},{id:"remarks",label:"Remarks",type:"area",hint:"Rates, team size, quality of work"}],more:[]},
  meeting:{title:"Plan a meeting",tip:"It shows on Today for the person going, on the day of the meeting.",plan:true,place:"personName",main:[
   {id:"personName",label:"Who are you meeting?",need:"Enter the person's name"},
@@ -455,6 +455,15 @@ function field(f,cur){
  if(f.type==="voice")return `<div class="field"><label>${f.label}</label><button type="button" class="plain" id="rec">Record</button> <span id="recMsg" role="status"></span><audio id="recPlay" controls hidden></audio></div>`;
  const c=f.type==="area"?`<textarea id="${f.id}" name="${f.id}"></textarea>`:f.type==="team"?`<select id="${f.id}" name="${f.id}"><option value="">Nobody</option>${TEAM.filter(t=>f.id!=="marketing2"||form?.it||t!==store.get("me")).map(t=>`<option>${esc(t)}</option>`).join("")}</select>`:`<input id="${f.id}" name="${f.id}" type="${f.type||"text"}" autocomplete="off" ${f.mode?`inputmode="${f.mode}"`:""} ${f.need?'aria-required="true"':""}>`,e=f.need||f.check;
  return `<div class="field" data-field="${f.id}"><label for="${f.id}">${f.label}${h}</label>${c}${e?`<p class="err" id="e-${f.id}" role="alert"></p>`:""}</div>`}
+// The builder, engineer, contractor or watchman met at a site is also saved as a vendor, linked to the lead.
+const MET=["metName","metPhone","metWork"],isContact=w=>!!w&&w!=="Owner"&&w!=="Nobody";
+const metBox=()=>`<div class="card" id="metBox" hidden><h2 id="metTitle"></h2><p class="hintline left">Also saved in Vendors, linked to this site. Leave empty if you didn't get the details.</p>
+ <div class="field"><label for="metName">Name</label><input id="metName" name="metName" autocomplete="off"></div>
+ <div class="field" data-field="metPhone"><label for="metPhone">Phone number</label><input id="metPhone" name="metPhone" type="tel" autocomplete="off"><p class="err" id="e-metPhone" role="alert"></p></div><p class="note" id="metKnown" role="status" hidden></p>
+ <div class="field"><label for="metWork">What work do they do?</label><select id="metWork" name="metWork">${FORMS.vendor.main.find(x=>x.id==="vendorType").opts.map(o=>`<option>${o}</option>`).join("")}</select></div></div>`;
+const knownVendor=p=>mobile(p)&&items.find(x=>x.type==="vendor"&&tel(x)===mobile(p));
+function metToggle(f,reset){const w=$("[name=metWho]:checked",f)?.value||"",b=$("#metBox",f);if(!b)return;b.hidden=!isContact(w);$("#metTitle").textContent=w+"'s details";
+ if(reset&&isContact(w))$("#metWork").value=w;const k=knownVendor($("#metPhone").value);$("#metKnown").hidden=!k;$("#metKnown").textContent=k?`Already in Vendors as ${nameOf(k)}. We'll note them on this lead and not add them twice.`:""}
 function drawForm(type,it,site){
  const def=FORMS[type];if(!def)return location.replace("#add");
  stopForm();form={type,def,lat:"",lng:"",address:"",photo:null,voiceURL:"",voiceBusy:null,okNoLoc:false,alive:true,it,site,id:it?"edit/"+it.key:type+(site?"/"+site:"")};
@@ -465,7 +474,7 @@ function drawForm(type,it,site){
  ${def.plan?"":`<div class="field"><label for="photo">Photo</label><div class="photo" id="photoBox">${ICON.cam}<span>${def.photo||"Take or choose a photo"}</span><input id="photo" type="file" accept="image/*"></div></div>
  <div class="field"><label>Location</label><div class="loc"><p id="locMsg" role="status">Finding where you are…</p><div class="mini" id="mini" hidden></div><button type="button" class="plain" id="reloc" hidden>Try again</button></div></div>`}
  <div id="dup" role="alert"></div>
- ${[...def.main,...extra].map(fv).join("")}
+ ${[...def.main,...extra].map(x=>fv(x)+(x.id==="metWho"&&!(it&&vendorsAt(it).length)?metBox():"")).join("")}
  ${def.more.length?`<details><summary>More details (optional)</summary>${def.more.map(fv).join("")}</details>`:""}
  <div class="savebar"><p class="err" id="saveErr" role="alert"></p><button class="primary">${it?"Save changes":"Save "+KIND[type].toLowerCase()}</button></div></form>`;
  const f=$("form.f"),saved=it?null:JSON.parse(store.get("draft."+type)||"null");
@@ -474,7 +483,8 @@ function drawForm(type,it,site){
   $("#draft").innerHTML='<p class="note">We kept what you typed last time. <button type="button">Start fresh</button></p>';$("#draft button").onclick=()=>{store.set("draft."+type,null);drawForm(type,null,site)}}
  if(!it&&!saved&&$("#marketing2"))$("#marketing2").value=partner();if(!it&&!saved&&$("#meetBy"))$("#meetBy").value=store.get("me");if(!it&&$("#meetDate"))$("#meetDate").min=inDays(0);
  if(at&&$("#siteName"))$("#siteName").value=nameOf(at).replace(/^Site at /,"");
- f.oninput=e=>{const d=values(f);if(!it)store.set("draft."+type,Object.values(d).some(v=>v.length)?JSON.stringify(d):null);const b=e.target.closest(".bad");if(b){b.classList.remove("bad");$(".err",b).textContent=""}};
+ metToggle(f,!saved);
+ f.oninput=e=>{if(/^met(Who|Phone)$/.test(e.target.name))metToggle(f,e.target.name==="metWho");const d=values(f);if(!it)store.set("draft."+type,Object.values(d).some(v=>v.length)?JSON.stringify(d):null);const b=e.target.closest(".bad");if(b){b.classList.remove("bad");$(".err",b).textContent=""}};
  f.onsubmit=e=>{e.preventDefault();save(f)};
  if(def.plan)return;
  $("#photo").onchange=e=>{const p=e.target.files[0];if(!p)return;form.photo=p;const u=URL.createObjectURL(p);$("#photoBox svg")?.remove();$("#photoBox img")?.remove();$("#photoBox span").hidden=true;$("#photoBox").insertAdjacentHTML("afterbegin",`<img alt="Your photo. Tap to change it." src="${u}">`)};
@@ -521,35 +531,41 @@ async function upload(kind,blob){if(DEMO){await sleep(500);if(demoOff||!navigato
 async function save(f){
  const me=form,v=values(f),err=$("#saveErr"),btn=$(".primary",f);if(btn.disabled)return;err.textContent="";let first=null;
  for(const x of me.def.main.filter(x=>(x.need||x.check)&&!(me.it&&v[x.id]===me.base[x.id]))){const good=x.test?x.test(v[x.id]):x.check?!v[x.id]||mobile(v[x.id]):v[x.id];const w=$(`[data-field=${x.id}]`);w.classList.toggle("bad",!good);$(".err",w).textContent=good?"":x.need||x.check;$("#"+x.id).setAttribute("aria-invalid",!good);if(!good)first??=$("#"+x.id)}
- if(first){first.focus();first.scrollIntoView({block:"center"});return}
+ const met={name:v.metName||"",phone:v.metPhone||"",work:v.metWork||""},hasMet=isContact((v.metWho||[])[0])&&!!(met.name||met.phone);for(const k of MET)delete v[k];
+ if(hasMet&&met.phone&&!mobile(met.phone)){const w=$("[data-field=metPhone]");w.classList.add("bad");$(".err",w).textContent="Enter a 10-digit mobile number, or leave it empty";first??=$("#metPhone")}
+ const known=hasMet&&knownVendor(met.phone);if(known&&!v.staffDetails1)v.staffDetails1=[nameOf(known),tel(known)].join(", ");
+ if(first){first.closest("details")?.setAttribute("open","");first.focus();first.scrollIntoView({block:"center"});return}
  if(me.recorder?.state==="recording"){err.textContent="Stop the voice recording first.";return}
- if(!me.it&&!me.photo&&!me.voice){const need={lead:["clientName","propertyName","whatsapp","remarks"],vendor:["vendorName","phone"]}[me.type];if(need&&!need.some(k=>v[k])){err.textContent=me.type==="lead"?"Add a photo, a name or a remark first, so you can recognise this site later.":"Add a photo, a name or a phone number first.";return}}
+ if(!me.it&&!me.photo&&!me.voice){const need={lead:["clientName","propertyName","whatsapp","remarks"],vendor:["vendorName","phone"]}[me.type];if(need&&!hasMet&&!need.some(k=>v[k])){err.textContent=me.type==="lead"?"Add a photo, a name or a remark first, so you can recognise this site later.":"Add a photo, a name or a phone number first.";return}}
  if(me.def.plan){if(v.mapLink)v.mapLink=gmap(v.mapLink);if(v.meetWith===v.meetBy)v.meetWith="";const p=mapPoint(v.mapLink||"");if(p&&v.mapLink!==me.base?.mapLink)[me.lat,me.lng]=p}
  if(!me.it&&!me.def.plan&&!me.lat&&!me.okNoLoc){me.okNoLoc=true;err.textContent="No location yet, so this won't show on the map. Tap Save again to save it anyway.";return}
  const changes={};
  if(me.it){const s=x=>Array.isArray(x)?x.join(", "):x;for(const k in v)if(s(v[k])!==s(me.base[k]))changes[k]=k==="whatsapp"||(k==="phone"&&/vendor|meeting/.test(me.type))?mobile(v[k]):s(v[k]);
   if(me.lat)Object.assign(changes,{lat:me.lat,lng:me.lng},me.address?{address:me.address}:{});
-  if(!Object.keys(changes).length&&!me.photo&&!me.voice){err.textContent="Nothing has changed yet.";return}}
+  if(!Object.keys(changes).length&&!me.photo&&!me.voice&&!(hasMet&&!known)){err.textContent="Nothing has changed yet.";return}}
  const label=btn.textContent;btn.disabled=true;btn.textContent="Saving…";
+ const saveMet=async(ref,lead)=>{if(!hasMet||known||me.metSaved)return;const id=newId(PREFIX.vendor),by=store.get("me"),ad=lead.address||"";
+  await enqueue({id,by,body:{action:"saveItem",id,at:Date.now(),by,type:"vendor",vendorName:met.name,phone:mobile(met.phone),vendorType:met.work,siteName:lead.propertyName||lead.clientName||String(ad).split(",").slice(0,2).join(","),siteRef:ref,address:ad,lat:lead.lat||"",lng:lead.lng||"",capturedBy:by}});me.metSaved=true};
  if(!me.it)try{
-  const flat=Object.fromEntries(Object.entries(v).map(([k,x])=>[k,Array.isArray(x)?x.join(", "):x])),id=newId(PREFIX[me.type]),by=store.get("me");
+  const flat=Object.fromEntries(Object.entries(v).map(([k,x])=>[k,Array.isArray(x)?x.join(", "):x])),id=me.newId??=newId(PREFIX[me.type]),by=store.get("me");
   for(const k of ["whatsapp",...(/vendor|meeting/.test(me.type)?["phone"]:[])])if(flat[k])flat[k]=mobile(flat[k]);
   const body={...flat,action:"saveItem",id,at:Date.now(),by,type:me.type,...(me.def.plan?{}:{address:me.address}),lat:me.lat,lng:me.lng,[OWNER[me.type]]:by,...(me.site?{siteRef:me.site}:{})},q={id,by,body};
   if(me.type==="lead")setPartner(flat.marketing2);
   if(me.photo)q.photo=await smaller(me.photo);if(me.voice)q.voice=me.voice;
-  await enqueue(q);navigator.storage?.persist?.().catch(()=>{});store.set("draft."+me.type,null);
-  if(form===me){stopForm();drawDone(byKey("q"+id))}return;
+  if(me.type==="lead")await saveMet(id,body);await enqueue(q);navigator.storage?.persist?.().catch(()=>{});store.set("draft."+me.type,null);
+  if(form===me){stopForm();drawDone(byKey("q"+id),hasMet&&(known?nameOf(known)+" was already in Vendors, so they are noted on this lead.":(met.name||"Your contact")+" is saved in Vendors too."))}return;
  }catch(x){if(me.alive){btn.disabled=false;btn.textContent=label;err.textContent=x?.photo?"This photo can't be opened. Please take or choose another one.":"Not saved. This phone's storage may be full or in private mode. Your details are still here."}return}
  try{
   if(me.photo&&!me.photoURL){btn.textContent="Uploading photo…";me.photoURL=await upload("image",await smaller(me.photo))}
   if(me.voice&&!me.voiceURL){btn.textContent="Uploading voice note…";me.voiceURL=await upload("voice",me.voice)}
   btn.textContent="Saving…";if(me.photoURL)changes.photoURL=me.photoURL;if(me.voiceURL)changes.voiceURL=me.voiceURL;
-  const r=await call({action:"editItem",type:me.type,ref:me.it.ref,by:store.get("me"),changes});if(r?.status!=="success")throw new Error("save");
+  if(Object.keys(changes).length){const r=await call({action:"editItem",type:me.type,ref:me.it.ref,by:store.get("me"),changes});if(r?.status!=="success")throw new Error("save")}
+  if(me.type==="lead")await saveMet(linkOf(me.it),{...me.it.f,...changes,lat:me.lat||me.it.lat,lng:me.lng||me.it.lng});
   await load(true);if(form===me)location.hash="#item/"+encodeURIComponent(me.it.key);
  }catch(x){if(me.alive){btn.disabled=false;btn.textContent=label;err.textContent=x?.photo?"This photo can't be opened. Please take or choose another one.":"Not saved. Editing needs internet. Your changes are still here, so try again when the signal is back."}}
 }
-function drawDone(i){document.body.dataset.view="list";panel.scrollTop=0;const k=encodeURIComponent(i.key),miss=missing(i),m=num(i);
- panel.innerHTML=`<div class="done">${ICON.ok}<h1>${KIND[i.type]} saved</h1><p>${esc(nameOf(i))}${DEMO?" (practice only)":""}</p><p id="sent" data-id="${esc(i.leadID)}" role="status"></p>${miss.length?`<p>Still needs a ${miss.join(" and a ")}. It's in Today, under Details missing.</p>`:""}
+function drawDone(i,also){document.body.dataset.view="list";panel.scrollTop=0;const k=encodeURIComponent(i.key),miss=missing(i),m=num(i);
+ panel.innerHTML=`<div class="done">${ICON.ok}<h1>${KIND[i.type]} saved</h1><p>${esc(nameOf(i))}${DEMO?" (practice only)":""}</p><p id="sent" data-id="${esc(i.leadID)}" role="status"></p>${also?`<p>${esc(also)}</p>`:""}${miss.length?`<p>Still needs a ${miss.join(" and a ")}. It's in Today, under Details missing.</p>`:""}
  <div class="stack">${m?`<a class="primary green" href="#msg/${k}">Send a WhatsApp message</a>`:""}${i.type==="lead"?`<a class="plain" href="#add/vendor/${encodeURIComponent(i.leadID)}">Add a vendor from this site</a><a class="plain" href="#item/${k}">Open it, or set the next call</a>`:""}<button class="plain" type="button" id="another">Add another ${KIND[i.type].toLowerCase()}</button><a class="plain" href="#today">Go to Today</a></div></div>`;
  drawWait();$("#another").onclick=()=>{if(location.hash==="#add/"+i.type){document.body.dataset.view="form";drawForm(i.type)}else location.hash="#add/"+i.type}}
 
