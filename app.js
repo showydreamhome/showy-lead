@@ -70,15 +70,21 @@ const byBoth=h=>h.by+(h.with?" + "+h.with:"");
 // The partner chosen today is filled in again for the next lead or visit.
 const partner=()=>{const [d,n]=(store.get("with")||"").split("|");return d===inDays(0)&&n!==store.get("me")&&TEAM.includes(n)?n:""},setPartner=n=>store.set("with",inDays(0)+"|"+n);
 const hasLoc=i=>Number(i.lat)&&Number(i.lng);
-const panel=$("#panel"),ICON={
+const panel=$("#panel"),ICON={plus:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
  wa:'<svg viewBox="0 0 24 24"><path d="M4 20l1.300-4A8 8 0 1 1 8 18.700z"/><path d="M9 9c0 3 3 6 6 6l1-2-2-1-1 1c-1 0-2-1-2-2l1-1-1-2z"/></svg>',
  back:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',cam:'<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/></svg>',
  call:'<svg viewBox="0 0 24 24"><path d="M6 3h3l2 5-2.500 2a12 12 0 0 0 5.500 5.500L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z"/></svg>',
  pen:'<svg viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg>',
  go:'<svg viewBox="0 0 24 24"><path d="M12 3l8 18-8-4-8 4z"/></svg>',
  ok:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>'};
-const STATUS=["New","Contacted","Site visit","Designing","Quotation","Won","Making","Installing","Completed","Lost"];
-const WON=["Won","Making","Installing","Completed"],CLOSED=["Completed","Lost"];
+const STATUS=["New","Contacted","Site visit","Designing","Quotation","Won","Making","Installing","Completed","Lost","Not required"],NR="Not required";
+const WON=["Won","Making","Installing","Completed"],CLOSED=["Completed","Lost",NR];
+const toServer=b=>b.status===NR?{...b,status:"Lost",about:NR}:b,fromStep=h=>h.status==="Lost"&&h.about===NR?{...h,status:NR,about:""}:h;
+const WHYNOT=["Given to others","Work already finished","Not interested","Other reason"],TOLD=["Owner","Builder","Watchman","Neighbour","Someone else"];
+const dropped=i=>i.type==="lead"&&stat(i)===NR,whyNot=i=>(i.history.find((h,k,l)=>h.status===NR&&l[k+1]?.status!==NR)?.note||"").split(". ")[0].replace(/\.$/,"");
+const statusOpts=(i,on)=>STATUS.map(s=>`<option ${s===on?"selected":""}>${s}</option>`).join("");
+const nrBox=(p,i)=>{const c=(n,a)=>`<div class="chips">${a.map(x=>`<label class="chip"><input type="radio" name="${p+n}" value="${x}"><span>${x}</span></label>`).join("")}</div>`;return `<div id="${p}Nr" class="nr" hidden><p>The whole team will see that nobody should go there.</p><fieldset class="field"><legend>Why is it not required?</legend>${c("Why",WHYNOT)}</fieldset><fieldset class="field"><legend>Who told you? <small>if you know</small></legend>${c("Told",TOLD)}</fieldset></div>`};
+const nrNote=(p,note)=>{const g=n=>$(`[name=${p+n}]:checked`)?.value||"";return [g("Why"),g("Told")&&"Told by "+g("Told").toLowerCase(),note].filter(Boolean).join(". ")};
 const KINDS=[["Call","Called"],["No answer","No answer"],["Visit","Visited"],["Update","Our update"]],ABOUT=["Design","Quotation","Materials","Site work","Payment","Other"];
 const ord=n=>n+(n%100>10&&n%100<14?"th":["th","st","nd","rd"][n%10]||"th");
 const isAdmin=()=>store.get("role")==="admin";
@@ -178,7 +184,7 @@ const fromServer=x=>x.id?{...x.f,f:x.f,type:x.type,ref:x.id,leadID:x.id,addedOn:
 function localItem(b){const {action,id,at,by,type,...f}=b;return {...f,f,type,title:f[FORMS[type].place]||(type==="lead"?"Lead":""),leadID:id,ref:id,addedOn:new Date(at).toISOString(),history:[]}}
 const localStep=b=>({...b,at:new Date(b.at).toISOString()});
 function merge(){
- const steps=queue.filter(q=>q.body.action==="followUp").reverse(),mineToo=(x,h)=>[...steps.filter(q=>q.body.ref===x.ref||q.body.ref===x.leadID).map(q=>localStep(q.body)),...h];
+ const steps=queue.filter(q=>q.body.action==="followUp").reverse(),mineToo=(x,h)=>[...steps.filter(q=>q.body.ref===x.ref||q.body.ref===x.leadID).map(q=>localStep(q.body)),...h].map(fromStep).sort((a,b)=>new Date(b.at)-new Date(a.at));
  const wait=queue.filter(q=>q.body.action==="saveItem"&&!raw.some(x=>x.leadID===q.id)).map(q=>({...localItem(q.body),pending:true}));
  items=[...raw.map((x,i)=>({...x,key:x.ref||"r"+i})),...wait.map(x=>({...x,key:"q"+x.leadID}))].map(x=>x.type==="lead"?{...x,history:mineToo(x,x.history||[])}:x).map(x=>queue.filter(q=>q.body.action==="editItem"&&q.body.ref===(x.ref||x.leadID)).reduce((y,q)=>({...y,...q.body.changes,f:{...y.f,...q.body.changes}}),x)).sort((a,b)=>(b.addedOn||"")<(a.addedOn||"")?-1:1);
  drawPins();
@@ -259,7 +265,7 @@ $("#me").onclick=async()=>{if(await signIn("",!!store.get("me"))){if(!form)route
 function shown(){const q=query.toLowerCase();return items.filter(i=>(filter==="all"||i.type===filter)&&(!mine||isMine(i))&&(!stage||(stage==="missing"&&missing(i).length)||(i.type==="lead"&&stage!=="missing"&&(stage==="never"?never(i):stage==="late"?late(i):stage==="hot"?i.f?.interest==="Hot":stat(i)===stage)))&&(!q||[i.title,i.clientName,i.builderName,i.service,i.remarks,i.whatsapp,i.phone,i.f?.vendorType,i.f?.siteName,i.f?.address,i.f?.siteStage,i.f?.company,i.f?.reason,nameOf(i),pal(i),who(i)].join(" ").toLowerCase().includes(q)))}
 function thumb(i){const u=safeUrl(i.photoURL);return u?`<img class="thumb" loading="lazy" alt="" src="${esc(smallUrl(i.photoURL))}" data-full="${esc(u)}">`:`<span class="thumb t-${esc(i.type)}" aria-hidden="true">${KIND[i.type]?.[0]||"?"}</span>`}
 function row(i,o={}){const m=num(i),miss=missing(i),k=encodeURIComponent(i.key),sub=i.type==="lead"?[i.clientName,i.service]:i.type==="project"?[i.builderName,i.projectType]:i.type==="vendor"?[i.f?.vendorType,i.f?.siteName&&"met at "+i.f.siteName]:i.type==="meeting"?[i.f?.reason,i.f?.company]:[i.brandingType,i.visibility&&i.visibility+" visibility"];
- return `<li><a class="open" href="#item/${k}">${o.call?"":thumb(i)}<span class="txt"><strong>${esc(nameOf(i))}</strong><span>${esc(sub.filter(Boolean).join(" · ")||i.f?.siteStage||"No details yet")}</span><span><b class="kind t-${esc(i.type)}">${KIND[i.type]||""}</b>${who(i)?(i.type==="meeting"?" for ":" by ")+esc(both(i)):""}${hasLoc(i)||i.type==="meeting"?"":' · <b class="warn">No location</b>'}</span><span class="tags">${o.near!=null?`<b class="tag">${far(o.near)} away</b> `:""}${i.pending?'<b class="tag wait">Waiting to send</b> ':""}${i.type==="lead"?`${i.f?.interest==="Hot"?'<b class="tag hot">Hot</b> ':""}<b class="tag ${stat(i)}">${esc(stat(i))}</b> <b class="${late(i)?"late":""}">${dueText(i)}</b>${visits(i).length?" "+ord(visits(i).length)+" visit done":""}`:""}${i.type==="meeting"?`<b class="tag ${i.f?.meetStatus==="Done"?"Completed":i.f?.meetStatus?"Lost":""}">${esc(i.f?.meetStatus||"Planned")}</b> <b class="${planned(i)&&i.f.meetDate<inDays(0)?"late":""}">${esc(whenText(i))}</b>`:""}${miss.length?` <b class="warn">Needs ${miss.join(" and ")}</b>`:""}</span></span></a>${o.near!=null?`<a class="wa go" target="_blank" rel="noopener" href="${dirs(i)}" aria-label="Directions to ${esc(nameOf(i))}">${ICON.go}</a>`:`${(o.call||i.type==="vendor"||i.type==="meeting")&&tel(i)?`<a class="wa" href="tel:+91${tel(i)}" aria-label="Call ${esc(i.clientName||nameOf(i))}">${ICON.call}</a>`:""}${i.type==="meeting"&&placeUrl(i)?`<a class="wa go" target="_blank" rel="noopener" href="${esc(placeUrl(i))}" aria-label="Directions to ${esc(nameOf(i))}">${ICON.go}</a>`:""}${m&&i.type!=="vendor"&&i.type!=="meeting"?`<a class="wa" href="#msg/${k}" aria-label="WhatsApp ${esc(i.clientName||nameOf(i))}">${ICON.wa}</a>`:""}`}</li>`}
+ return `<li class="${dropped(i)?"off":""}"><a class="open" href="#item/${k}">${o.call?"":thumb(i)}<span class="txt"><strong>${esc(nameOf(i))}</strong><span>${esc(sub.filter(Boolean).join(" · ")||i.f?.siteStage||"No details yet")}</span><span><b class="kind t-${esc(i.type)}">${KIND[i.type]||""}</b>${who(i)?(i.type==="meeting"?" for ":" by ")+esc(both(i)):""}${hasLoc(i)||i.type==="meeting"?"":' · <b class="warn">No location</b>'}</span><span class="tags">${o.near!=null?`<b class="tag">${far(o.near)} away</b> `:""}${i.pending?'<b class="tag wait">Waiting to send</b> ':""}${i.type==="lead"?`${i.f?.interest==="Hot"?'<b class="tag hot">Hot</b> ':""}<b class="tag ${stat(i)}">${esc(stat(i))}</b> <b class="${late(i)?"late":""}">${dropped(i)?"Don't go"+(whyNot(i)?". "+esc(whyNot(i)):""):dueText(i)}</b>${visits(i).length?" "+ord(visits(i).length)+" visit done":""}`:""}${i.type==="meeting"?`<b class="tag ${i.f?.meetStatus==="Done"?"Completed":i.f?.meetStatus?"Lost":""}">${esc(i.f?.meetStatus||"Planned")}</b> <b class="${planned(i)&&i.f.meetDate<inDays(0)?"late":""}">${esc(whenText(i))}</b>`:""}${miss.length?` <b class="warn">Needs ${miss.join(" and ")}</b>`:""}</span></span></a>${o.near!=null?`<a class="wa go" target="_blank" rel="noopener" href="${dirs(i)}" aria-label="Directions to ${esc(nameOf(i))}">${ICON.go}</a>`:`${(o.call||i.type==="vendor"||i.type==="meeting")&&tel(i)?`<a class="wa" href="tel:+91${tel(i)}" aria-label="Call ${esc(i.clientName||nameOf(i))}">${ICON.call}</a>`:""}${i.type==="meeting"&&placeUrl(i)?`<a class="wa go" target="_blank" rel="noopener" href="${esc(placeUrl(i))}" aria-label="Directions to ${esc(nameOf(i))}">${ICON.go}</a>`:""}${m&&i.type!=="vendor"&&i.type!=="meeting"?`<a class="wa" href="#msg/${k}" aria-label="WhatsApp ${esc(i.clientName||nameOf(i))}">${ICON.wa}</a>`:""}`}</li>`}
 function drawList(){
  const n=t=>items.filter(i=>(t==="all"||i.type===t)&&(!mine||isMine(i))).length;
  panel.innerHTML=`<input class="search" type="search" aria-label="Search" placeholder="Search name, property or service" value="${esc(query)}">
@@ -350,39 +356,69 @@ function setMeeting(i,changes,b){const id=newId("FUP"),me=store.get("me");b.disa
  return enqueue({id,by:me,body:{action:"editItem",id,at:Date.now(),type:"meeting",ref:i.ref||i.leadID,by:me,changes}}).then(()=>{if(location.hash.startsWith("#item/")){drawItem(encodeURIComponent(i.key));panel.scrollTop=0;$("h1",panel).insertAdjacentHTML("afterend",`<p class="note" role="status">Saved. <span id="sent" data-id="${id}"></span> <a href="#today">Back to Today</a></p>`);drawWait()}}).catch(()=>{b.disabled=false;const e=$("#mt .err");if(e)e.textContent="Not saved. Your note is still here. This phone's storage may be full."})}
 
 /* ---------- follow-ups ---------- */
+const visitSteps=i=>{const v=visits(i);return `<ol class="steps">${[0,1,2].concat(v.slice(3).map((_,k)=>k+3)).map(k=>v[k]?`<li class="ok"><b>${ord(k+1)} visit</b><span>${nice(v[k].at)}, ${esc(byBoth(v[k]))}</span>${v[k].note?`<p>${esc(v[k].note)}</p>`:""}</li>`:`<li><b>${ord(k+1)} visit</b><span>Not done yet</span></li>`).join("")}</ol>`};
+// The visit list on the edit page. A visit is saved as a normal update, so the history, counts and credit stay right.
+const VISIT=["evWhen","evNext","evWhy","evTold"];
+const newest=(i,day)=>{const h=i.history?.[0];return !h||day>=iso(new Date(h.at))};      // only the newest entry sets the status and next call
+function visitBox(i){const n=next(i),radios=(name,a,on)=>`<div class="chips">${a.map(([k,l])=>`<label class="chip"><input type="radio" name="${name}" value="${k}" ${k===on?"checked":""}><span>${l}</span></label>`).join("")}</div>`;
+ return `<div class="field" id="evBox"><h2 class="evh">Visits</h2>${visitSteps(i)}<button type="button" class="plain more" id="evOpen">${ICON.plus}Add ${ord(visits(i).length+1)} visit</button>
+ <div class="card" id="evForm" hidden><h2>${ord(visits(i).length+1)} visit</h2><fieldset class="field"><legend>When did you visit?</legend>${radios("evWhen",[["0","Today"],["-1","Yesterday"],["date","Pick a date"]],"0")}<div id="evDateBox" hidden><label for="evDate">Visit date</label><input type="date" id="evDate" min="${inDays(-50)}" max="${inDays(0)}"></div></fieldset>
+ <div class="field"><label for="evWith">Who went with you? <small>Both of you get the credit</small></label><select id="evWith"><option value="">Nobody</option>${TEAM.filter(t=>t!==store.get("me")).map(t=>`<option ${t===partner()?"selected":""}>${esc(t)}</option>`).join("")}</select></div>
+ <div class="field"><label for="evNote">What happened?</label><textarea id="evNote" maxlength="1000"></textarea></div>
+ <div id="evNow"><div class="field"><label for="evStatus">Status now</label><select id="evStatus">${statusOpts(i,["New","Contacted"].includes(stat(i))?"Site visit":stat(i))}</select></div>${dropped(i)?"":nrBox("ev")}
+ <fieldset class="field" id="evNextBox"><legend>When to call next?</legend>${radios("evNext",[...(n&&n>=inDays(0)?[["keep","Keep "+nice(n)]]:[]),["1","Tomorrow"],["3","In 3 days"],["7","Next week"],["date","Pick a date"],["none","No call needed"]],n&&n>=inDays(0)?"keep":"")}<div id="evNextDateBox" hidden><label for="evNextDate">Date</label><input type="date" id="evNextDate" min="${inDays(0)}"></div></fieldset></div>
+ <p class="err" id="evErr" role="alert"></p><button type="button" class="plain more" id="evNo">Don't add a visit</button></div></div>`}
+const evPick=n=>$(`[name=${n}]:checked`)?.value||"",evDay=()=>evPick("evWhen")==="date"?$("#evDate").value:inDays(+evPick("evWhen"));
+function wireVisit(i){const b=$("#evForm");if(!b)return;
+ const sync=()=>{$("#evDateBox").hidden=evPick("evWhen")!=="date";const d=evDay();$("#evNow").hidden=!!d&&!newest(i,d);if($("#evNr"))$("#evNr").hidden=$("#evStatus").value!==NR;$("#evNextBox").hidden=CLOSED.includes($("#evStatus").value);$("#evNextDateBox").hidden=evPick("evNext")!=="date"};
+ b.onchange=()=>{$("#evErr").textContent="";sync()};sync();
+ $("#evOpen").onclick=()=>{b.hidden=false;$("#evOpen").hidden=true;b.scrollIntoView({block:"start"})};$("#evNo").onclick=()=>{b.hidden=true;$("#evOpen").hidden=false;$("#evOpen").focus()}}
+// Reads the visit being added. Returns null when there is none, or false when something is missing.
+function readVisit(i){const b=$("#evForm");if(!b||b.hidden)return null;
+ const no=(t,x)=>{$("#evErr").textContent=t;const e=$(x);e.focus();e.scrollIntoView({block:"center"});return false},day=evDay();
+ if(!day||day>inDays(0)||day<inDays(-50))return no("Pick the day of the visit, up to 50 days back.","#evDate");
+ const now=newest(i,day),st=now?$("#evStatus").value:stat(i),nr=now&&st===NR&&!!$("#evNr");let d="";
+ if(nr&&!evPick("evWhy"))return no("Choose why it is not required.","[name=evWhy]");
+ if(now&&!CLOSED.includes(st)){let k=evPick("evNext");if(!k&&WON.includes(st))k="none";if(!k)return no("Choose when to call next, so this lead isn't forgotten.","[name=evNext]");
+  d=k==="none"?"":k==="keep"?next(i):k==="date"?$("#evNextDate").value:inDays(+k);if(k==="date"&&(!d||d<inDays(0)))return no("Pick a date from today onwards.","#evNextDate")}
+ const last=i.history?.[0],noon=+new Date(day+"T12:00"),at=day===inDays(0)?Date.now():now&&last&&iso(new Date(last.at))===day?Math.max(noon,+new Date(last.at)+6e4):noon;
+ return {at,kind:"Visit",about:"",status:st,next:d,note:nr?nrNote("ev",$("#evNote").value.trim()):$("#evNote").value.trim(),with:$("#evWith").value}}
 function profile(i){const h=i.history||[],v=visits(i),na=h.filter(x=>x.kind==="No answer").length,up=h.filter(x=>x.kind==="Update"),l=h[0];
  const upd=ABOUT.map(k=>up.find(x=>(x.about||"Other")===k)).filter(Boolean);
  return `<div class="facts"><div><b>${tries(i)}</b>${tries(i)===1?"call":"calls"}${na?`<small>${na} not answered</small>`:""}</div><div><b>${v.length}</b>${v.length===1?"visit":"visits"}</div><div><b class="s">${esc(stat(i))}</b>status</div><div><b class="s">${l?nice(l.at):"Not yet"}</b>last updated${l?`<small>by ${esc(byBoth(l))}</small>`:""}</div></div>
- <h2>Visits</h2><ol class="steps">${[0,1,2].concat(v.slice(3).map((_,k)=>k+3)).map(k=>v[k]?`<li class="ok"><b>${ord(k+1)} visit</b><span>${nice(v[k].at)}, ${esc(byBoth(v[k]))}</span>${v[k].note?`<p>${esc(v[k].note)}</p>`:""}</li>`:`<li><b>${ord(k+1)} visit</b><span>Not done yet</span></li>`).join("")}</ol>
+ <h2>Visits</h2>${visitSteps(i)}
  <h2>Updates from our side</h2>${upd.length?`<dl>${upd.map(x=>`<div><dt>${esc(x.about||"Other")}, ${nice(x.at)}</dt><dd>${esc(x.note||"Updated")}</dd></div>`).join("")}</dl>`:'<p class="empty">No design, quotation or work updates yet.</p>'}`}
 function vendorCard(i){const v=vendorsAt(i);return `<h2>Vendors met here <b>${v.length||""}</b></h2>${v.length?`<ul class="rows">${v.map(x=>row(x)).join("")}</ul>`:""}<a class="plain more link" href="#add/vendor/${encodeURIComponent(linkOf(i))}">Add a vendor from this site</a>`}
 function followCard(i){const h=i.history||[],picks=[["1","Tomorrow"],["3","In 3 days"],["7","Next week"],["date","Pick a date"],["none","No call needed"]],nth=ord(visits(i).length+1);
  const chips=(name,a,on)=>`<div class="chips">${a.map(([k,l])=>`<label class="chip"><input type="radio" name="${name}" value="${k}" ${k===on?"checked":""}><span>${l}</span></label>`).join("")}</div>`;
  let n=visits(i).length;
- return `${profile(i)}<form class="card" id="fu" novalidate><h2>Add an update <b class="${late(i)?"late":""}">${dueText(i)}</b></h2>
+ const nrAt=dropped(i)&&h.find((x,k)=>x.status===NR&&h[k+1]?.status!==NR);
+ return `${nrAt?`<div class="stop" role="note"><b>Not required. Please don't go there.</b>${nrAt.note?`<p>${esc(nrAt.note)}</p>`:""}<small>${esc(byBoth(nrAt))}, ${nice(nrAt.at)}</small><button type="button" class="plain" id="nrBack">Needed again?</button></div>`:""}${profile(i)}${nrAt||WON.includes(stat(i))?"":'<button type="button" class="plain more" id="nrGo">Mark as not required</button>'}<form class="card" id="fu" novalidate><h2>Add an update <b class="${late(i)?"late":""}">${dueText(i)}</b></h2>
  <fieldset class="field"><legend>What did you do?</legend>${chips("kind",KINDS.map(([k,l])=>[k,k==="Visit"?`${nth} visit`:l]))}</fieldset>
  <fieldset class="field" id="aboutBox" hidden><legend>What is the update about?</legend>${chips("about",ABOUT.map(x=>[x,x]))}</fieldset>
  <div class="field" id="withBox" hidden><label for="fuWith">Who went with you? <small>Both of you get the credit</small></label><select id="fuWith"><option value="">Nobody</option>${TEAM.filter(t=>t!==store.get("me")).map(t=>`<option ${t===partner()?"selected":""}>${esc(t)}</option>`).join("")}</select></div>
  <div class="field"><label for="fuNote">Note</label><textarea id="fuNote" maxlength="1000"></textarea></div>
- <div class="field"><label for="fuStatus">Status now</label><select id="fuStatus">${STATUS.map(s=>`<option ${s===stat(i)?"selected":""}>${s}</option>`).join("")}</select></div>
+ <div class="field"><label for="fuStatus">Status now</label><select id="fuStatus">${statusOpts(i,stat(i))}</select></div>${dropped(i)?"":nrBox("fu")}
  <fieldset class="field" id="nextBox"><legend>When to call next?</legend>${chips("next",picks)}<div id="dateBox" hidden><label for="nextDate">Date</label><input type="date" id="nextDate" min="${inDays(0)}"></div></fieldset>
  <p class="err" role="alert"></p><button class="primary">Save update</button></form>
  ${h.length?`<h2>Full history <b>${h.length}</b></h2><ul class="hist">${h.map(x=>{const t=x.kind==="Visit"?ord(n--)+" visit":x.kind==="Update"?(x.about||"Our update"):x.kind==="No answer"?"Call, no answer":"Call";return `<li><b>${esc(t)}</b> <span class="tag ${esc(x.status)}">${esc(x.status)}</span>${x.note?`<div>${esc(x.note)}</div>`:""}<small>${esc(byBoth(x))}, ${nice(x.at)}${x.next?` · next call ${nice(x.next)}`:""}</small></li>`}).join("")}</ul>`:""}${vendorCard(i)}<h2>Client details</h2>`}
 function followForm(i){
  const f=$("#fu"),err=$(".err",f),btn=$(".primary",f),pick=n=>$(`[name=${n}]:checked`,f)?.value||"",sel=$("#fuStatus");
- const sync=()=>{$("#nextBox").hidden=CLOSED.includes(sel.value);$("#dateBox").hidden=pick("next")!=="date";$("#aboutBox").hidden=pick("kind")!=="Update";$("#withBox").hidden=pick("kind")!=="Visit"};f.onchange=sync;sync();
+ const sync=()=>{$("#nextBox").hidden=CLOSED.includes(sel.value);$("#dateBox").hidden=pick("next")!=="date";$("#aboutBox").hidden=pick("kind")!=="Update"||sel.value===NR;if($("#fuNr"))$("#fuNr").hidden=sel.value!==NR;$("#withBox").hidden=pick("kind")!=="Visit"};f.onchange=sync;sync();
+ const jump=v=>{sel.value=v;sync();f.scrollIntoView({block:"start"})};if($("#nrGo"))$("#nrGo").onclick=()=>jump(NR);if($("#nrBack"))$("#nrBack").onclick=()=>jump("Contacted");
  f.onsubmit=async e=>{e.preventDefault();if(btn.disabled)return;err.textContent="";
   const need=(msg,s)=>{err.textContent=msg;$(s,f).focus()};
   const kind=pick("kind"),s=sel.value;let k=$("#nextBox").hidden?"none":pick("next");
   if(!kind)return need("Choose what you did: called, visited or our update.","[name=kind]");
-  if(kind==="Update"&&!pick("about"))return need("Choose what the update is about.","[name=about]");
+  const nr=s===NR&&!!$("#fuNr");if(nr&&!pick("fuWhy"))return need("Choose why it is not required.","[name=fuWhy]");
+  if(kind==="Update"&&s!==NR&&!pick("about"))return need("Choose what the update is about.","[name=about]");
   if(!k&&WON.includes(s))k="none";
   if(!k)return need("Choose when to call next, so this lead isn't forgotten.","[name=next]");
   const d=k==="none"?"":k==="date"?$("#nextDate").value:inDays(+k);
   if(k==="date"&&(!d||d<inDays(0)))return need("Pick a date from today onwards.","#nextDate");
   btn.disabled=true;btn.textContent="Saving…";
   const id=newId("FUP"),me=store.get("me"),mate=kind==="Visit"?$("#fuWith").value:"";if(kind==="Visit")setPartner(mate);
-  try{await enqueue({id,by:me,body:{action:"followUp",id,at:Date.now(),ref:i.ref,kind,about:kind==="Update"?pick("about"):"",status:s,next:d,note:$("#fuNote").value.trim(),by:me,with:mate}});
+  try{await enqueue({id,by:me,body:toServer({action:"followUp",id,at:Date.now(),ref:i.ref,kind,about:kind==="Update"?pick("about"):"",status:s,next:d,note:nr?nrNote("fu",$("#fuNote").value.trim()):$("#fuNote").value.trim(),by:me,with:mate})});
    if(!f.isConnected)return;drawItem(encodeURIComponent(i.key));panel.scrollTop=0;$("h1",panel).insertAdjacentHTML("afterend",`<p class="note" role="status">Saved.${d?` Next call: ${nice(d)}.`:""} <span id="sent" data-id="${id}"></span> <a href="#today">Back to today's calls</a></p>`);drawWait();
   }catch{btn.disabled=false;btn.textContent="Save update";err.textContent="Not saved. Your note is still here. This phone's storage may be full."}};
 }
@@ -475,19 +511,19 @@ function drawForm(type,it,site){
  const fv=x=>it&&x.id==="marketing2"&&!isAdmin()?"":field(x,it?.f?.[x.id]),extra=it&&isAdmin()&&!def.plan?[{id:OWNER[type],label:"Assigned to",type:"team"}]:[];
  panel.innerHTML=`<a class="back" href="${it?"#item/"+encodeURIComponent(it.key):"#add"}">${ICON.back}${it?"Cancel":"Back"}</a><h1>${it?"Edit "+esc(nameOf(it)):def.title}</h1><form class="f" novalidate>
  <div id="draft"></div>${it||!def.tip?"":`<p class="tip">${def.tip}</p>`}
- ${def.plan?"":`<div class="field"><label for="photo">Photo</label><div class="photo" id="photoBox">${ICON.cam}<span>${def.photo||(TOUCH?"Take a photo":"Take or choose a photo")}</span><input id="photo" type="file" accept="image/*" ${TOUCH?'capture="environment"':""}></div>${TOUCH?'<div class="plain gallery">Choose from gallery<input id="gallery" type="file" accept="image/*" aria-label="Choose a photo from the gallery"></div>':""}</div>
+ ${it?.ref&&type==="lead"?visitBox(it):""}${def.plan?"":`<div class="field"><label for="photo">Photo</label><div class="photo" id="photoBox">${ICON.cam}<span>${def.photo||(TOUCH?"Take a photo":"Take or choose a photo")}</span><input id="photo" type="file" accept="image/*" ${TOUCH?'capture="environment"':""}></div>${TOUCH?'<div class="plain gallery">Choose from gallery<input id="gallery" type="file" accept="image/*" aria-label="Choose a photo from the gallery"></div>':""}</div>
  <div class="field"><label>Location</label><div class="loc"><p id="locMsg" role="status">Finding where you are…</p><div class="mini" id="mini" hidden></div><button type="button" class="plain" id="reloc" hidden>Try again</button></div></div>`}
  <div id="dup" role="alert"></div>
  ${[...def.main,...extra].map(x=>fv(x)+(x.id==="metWho"&&!(it&&vendorsAt(it).length)?metBox():"")).join("")}
  ${def.more.length?`<details><summary>More details (optional)</summary>${def.more.map(fv).join("")}</details>`:""}
  <div class="savebar"><p class="err" id="saveErr" role="alert"></p><button class="primary">${it?"Save changes":"Save "+KIND[type].toLowerCase()}</button></div></form>`;
  const f=$("form.f"),saved=it?null:JSON.parse(store.get("draft."+type)||"null");
- if(it){for(const el of $$("[name]",f)){const v=String(it.f[el.name]??"");if(/radio|checkbox/.test(el.type))el.checked=el.type==="radio"?v===el.value:v.split(", ").includes(el.value);else{if(el.tagName==="SELECT"&&v&&![...el.options].some(o=>o.value===v))el.add(new Option(v,v));el.value=v}}form.base=values(f);if(!def.plan&&safeUrl(it.photoURL)){$("#photoBox svg").remove();$("#photoBox span").hidden=true;$("#photoBox").insertAdjacentHTML("afterbegin",`<img alt="Current photo. Tap to change it." src="${esc(safeUrl(it.photoURL))}">`)}}
+ if(it){for(const el of $$("[name]",f)){if(VISIT.includes(el.name))continue;const v=String(it.f[el.name]??"");if(/radio|checkbox/.test(el.type))el.checked=el.type==="radio"?v===el.value:v.split(", ").includes(el.value);else{if(el.tagName==="SELECT"&&v&&![...el.options].some(o=>o.value===v))el.add(new Option(v,v));el.value=v}}form.base=values(f);if(!def.plan&&safeUrl(it.photoURL)){$("#photoBox svg").remove();$("#photoBox span").hidden=true;$("#photoBox").insertAdjacentHTML("afterbegin",`<img alt="Current photo. Tap to change it." src="${esc(safeUrl(it.photoURL))}">`)}}
  if(saved){for(const el of $$("[name]",f)){const v=saved[el.name];if(v==null)continue;if(/radio|checkbox/.test(el.type))el.checked=v.includes(el.value);else el.value=v}
   $("#draft").innerHTML='<p class="note">We kept what you typed last time. <button type="button">Start fresh</button></p>';$("#draft button").onclick=()=>{store.set("draft."+type,null);drawForm(type,null,site)}}
  if(!it&&!saved&&$("#marketing2"))$("#marketing2").value=partner();if(!it&&!saved&&$("#meetBy"))$("#meetBy").value=store.get("me");if(!it&&$("#meetDate"))$("#meetDate").min=inDays(0);
  if(at&&$("#siteName"))$("#siteName").value=nameOf(at).replace(/^Site at /,"");
- metToggle(f,!saved);
+ metToggle(f,!saved);if(it)wireVisit(it);
  f.oninput=e=>{if(/^met(Who|Phone)$/.test(e.target.name))metToggle(f,e.target.name==="metWho");const d=values(f);if(!it)store.set("draft."+type,Object.values(d).some(v=>v.length)?JSON.stringify(d):null);const b=e.target.closest(".bad");if(b){b.classList.remove("bad");$(".err",b).textContent=""}};
  f.onsubmit=e=>{e.preventDefault();save(f)};
  if(TOUCH)f.onkeydown=e=>{const box="input:not([type=radio],[type=checkbox],[type=file])";if(e.key!=="Enter"||!e.target.matches(box))return;e.preventDefault();const all=$$(box+",textarea,select",f).filter(x=>x.offsetWidth),n=all[all.indexOf(e.target)+1];n?n.focus():e.target.blur()};
@@ -515,7 +551,7 @@ async function place(me,la,ln){
  if(DEMO){me.address="Practice address, Devanahalli";say(me.address+". Drag the pin if it's not exact.")}
  else fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${la}&lon=${ln}`).then(r=>r.json()).then(d=>{if(fresh()&&d.display_name){me.address=d.display_name;say(d.display_name+". Drag the pin if it's not exact.")}}).catch(()=>{});
  if(me.type==="lead"&&!me.it){const near=items.filter(i=>(i.type==="lead"||i.type==="project")&&hasLoc(i)).map(i=>[metres(la,ln,+i.lat,+i.lng),i]).filter(x=>x[0]<=60).sort((x,y)=>x[0]-y[0]).slice(0,3);
-  $("#dup").innerHTML=near.length?`<div class="note"><b>Already saved near here.</b> If it's the same site, open it and add a visit.${near.map(([m,i])=>`<a class="same" href="#item/${encodeURIComponent(i.key)}">${esc(nameOf(i))}<small>${far(m)} away${who(i)?", by "+esc(who(i)):""}</small></a>`).join("")}</div>`:""}
+  $("#dup").innerHTML=near.length?`<div class="note"><b>Already saved near here.</b> If it's the same site, open it and add a visit.${near.map(([m,i])=>`<a class="same" href="#item/${encodeURIComponent(i.key)}">${esc(nameOf(i))}<small>${far(m)} away${who(i)?", by "+esc(who(i)):""}</small>${dropped(i)?`<b class="late">Not required${whyNot(i)?": "+esc(whyNot(i)):""}</b>`:""}</a>`).join("")}</div>`:""}
 }
 async function record(){
  const me=form,b=$("#rec"),msg=$("#recMsg");
@@ -536,7 +572,7 @@ async function upload(kind,blob){if(DEMO){await sleep(500);if(demoOff||!navigato
 async function save(f){
  const me=form,v=values(f),err=$("#saveErr"),btn=$(".primary",f);if(btn.disabled)return;err.textContent="";let first=null;
  for(const x of me.def.main.filter(x=>(x.need||x.check)&&!(me.it&&v[x.id]===me.base[x.id]))){const good=x.test?x.test(v[x.id]):x.check?!v[x.id]||mobile(v[x.id]):v[x.id];const w=$(`[data-field=${x.id}]`);w.classList.toggle("bad",!good);$(".err",w).textContent=good?"":x.need||x.check;$("#"+x.id).setAttribute("aria-invalid",!good);if(!good)first??=$("#"+x.id)}
- const met={name:v.metName||"",phone:v.metPhone||"",work:v.metWork||""},hasMet=isContact((v.metWho||[])[0])&&!!(met.name||met.phone);for(const k of MET)delete v[k];
+ const met={name:v.metName||"",phone:v.metPhone||"",work:v.metWork||""},hasMet=isContact((v.metWho||[])[0])&&!!(met.name||met.phone);for(const k of [...MET,...VISIT])delete v[k];
  if(hasMet&&met.phone&&!mobile(met.phone)){const w=$("[data-field=metPhone]");w.classList.add("bad");$(".err",w).textContent="Enter a 10-digit mobile number, or leave it empty";first??=$("#metPhone")}
  const known=hasMet&&knownVendor(met.phone);if(known&&!v.staffDetails1)v.staffDetails1=[nameOf(known),tel(known)].join(", ");
  if(first){first.closest("details")?.setAttribute("open","");first.focus();first.scrollIntoView({block:"center"});return}
@@ -544,10 +580,10 @@ async function save(f){
  if(!me.it&&!me.photo&&!me.voice){const need={lead:["clientName","propertyName","whatsapp","remarks"],vendor:["vendorName","phone"]}[me.type];if(need&&!hasMet&&!need.some(k=>v[k])){err.textContent=me.type==="lead"?"Add a photo, a name or a remark first, so you can recognise this site later.":"Add a photo, a name or a phone number first.";return}}
  if(me.def.plan){if(v.mapLink)v.mapLink=gmap(v.mapLink);if(v.meetWith===v.meetBy)v.meetWith="";const p=mapPoint(v.mapLink||"");if(p&&v.mapLink!==me.base?.mapLink)[me.lat,me.lng]=p}
  if(!me.it&&!me.def.plan&&!me.lat&&!me.okNoLoc){me.okNoLoc=true;err.textContent="No location yet, so this won't show on the map. Tap Save again to save it anyway.";return}
- const changes={};
+ const changes={},visit=me.it?readVisit(me.it):null;if(visit===false)return;
  if(me.it){const s=x=>Array.isArray(x)?x.join(", "):x;for(const k in v)if(s(v[k])!==s(me.base[k]))changes[k]=k==="whatsapp"||(k==="phone"&&/vendor|meeting/.test(me.type))?mobile(v[k]):s(v[k]);
   if(me.lat)Object.assign(changes,{lat:me.lat,lng:me.lng},me.address?{address:me.address}:{});
-  if(!Object.keys(changes).length&&!me.photo&&!me.voice&&!(hasMet&&!known)){err.textContent="Nothing has changed yet.";return}}
+  if(!Object.keys(changes).length&&!me.photo&&!me.voice&&!(hasMet&&!known)&&!visit){err.textContent="Nothing has changed yet.";return}}
  const label=btn.textContent;btn.disabled=true;btn.textContent="Saving…";
  const saveMet=async(ref,lead)=>{if(!hasMet||known||me.metSaved)return;const id=newId(PREFIX.vendor),by=store.get("me"),ad=lead.address||"";
   await enqueue({id,by,body:{action:"saveItem",id,at:Date.now(),by,type:"vendor",vendorName:met.name,phone:mobile(met.phone),vendorType:met.work,siteName:lead.propertyName||lead.clientName||String(ad).split(",").slice(0,2).join(","),siteRef:ref,address:ad,lat:lead.lat||"",lng:lead.lng||"",capturedBy:by}});me.metSaved=true};
@@ -566,7 +602,9 @@ async function save(f){
   btn.textContent="Saving…";if(me.photoURL)changes.photoURL=me.photoURL;if(me.voiceURL)changes.voiceURL=me.voiceURL;
   if(Object.keys(changes).length){const r=await call({action:"editItem",type:me.type,ref:me.it.ref,by:store.get("me"),changes});if(r?.status!=="success")throw new Error("save")}
   if(me.type==="lead")await saveMet(linkOf(me.it),{...me.it.f,...changes,lat:me.lat||me.it.lat,lng:me.lng||me.it.lng});
-  await load(true);if(form===me)location.hash="#item/"+encodeURIComponent(me.it.key);
+  if(Object.keys(changes).length||hasMet)await load(true);if(form!==me)return;
+  if(visit){const id=newId("FUP"),by=store.get("me");setPartner(visit.with);await enqueue({id,by,body:toServer({action:"followUp",id,ref:me.it.ref,by,...visit})});if(form!==me)return;$("#evForm").hidden=true}      // hidden, so trying again can't add it twice
+  location.hash="#item/"+encodeURIComponent(me.it.key);
  }catch(x){if(me.alive){btn.disabled=false;btn.textContent=label;err.textContent=x?.photo?"This photo can't be opened. Please take or choose another one.":"Not saved. Editing needs internet. Your changes are still here, so try again when the signal is back."}}
 }
 function drawDone(i,also){document.body.dataset.view="list";panel.scrollTop=0;const k=encodeURIComponent(i.key),miss=missing(i),m=num(i);
@@ -576,10 +614,10 @@ function drawDone(i,also){document.body.dataset.view="list";panel.scrollTop=0;co
 
 /* ---------- map ---------- */
 const tiles=()=>L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"});
-const pinIcon=t=>L.divIcon({className:"",html:`<div class="pin ${KIND[t]?t:"lead"}"></div>`,iconSize:[30,30],iconAnchor:[15,34]});
+const pinIcon=(t,off)=>L.divIcon({className:"",html:`<div class="pin ${KIND[t]?t:"lead"} ${off?"off":""}"></div>`,iconSize:[30,30],iconAnchor:[15,34]});
 const map=L.map("map",{zoomControl:false}).setView([13.2437,77.7123],12);tiles().addTo(map);L.control.zoom({position:"topright"}).addTo(map);
 const group=L.markerClusterGroup({showCoverageOnHover:false,disableClusteringAtZoom:16}).addTo(map);let fitted=false,meDot;
-function drawPins(){group.clearLayers();for(const i of shown())if(hasLoc(i))group.addLayer(L.marker([+i.lat,+i.lng],{icon:pinIcon(i.type),title:i.title||"",alt:`${KIND[i.type]}: ${i.title||""}`}).on("click",()=>location.hash="#item/"+encodeURIComponent(i.key)));fit()}
+function drawPins(){group.clearLayers();for(const i of shown())if(hasLoc(i))group.addLayer(L.marker([+i.lat,+i.lng],{icon:pinIcon(i.type,dropped(i)),title:(dropped(i)?"Not required: ":"")+(i.title||""),alt:`${dropped(i)?"Not required. ":""}${KIND[i.type]}: ${i.title||""}`}).on("click",()=>location.hash="#item/"+encodeURIComponent(i.key)));fit()}
 function fit(){if(!fitted&&$("#map").offsetWidth&&group.getLayers().length){map.fitBounds(group.getBounds(),{padding:[40,40],maxZoom:15});fitted=true}}
 $("#locate").onclick=e=>{const b=e.currentTarget;b.textContent="Finding…";navigator.geolocation.getCurrentPosition(p=>{const c=[p.coords.latitude,p.coords.longitude];meDot?.remove();meDot=L.circleMarker(c,{radius:9,color:"#fff",weight:3,fillColor:"#1d5fc4",fillOpacity:1}).addTo(map);map.setView(c,16);b.textContent="My location"},()=>{b.textContent="Location is off";setTimeout(()=>b.textContent="My location",2500)},{enableHighAccuracy:true,timeout:15000})};
 
