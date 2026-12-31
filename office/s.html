@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#16191d">
+<link rel="icon" href="../icon-192.png">
+<title>Showy Dream Home Solutions</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;grid-template-rows:auto 1fr auto;background:#eef0f2;color:#16191d;font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}header{background:#16191d;color:#fff;font-weight:800;font-size:21px;padding:16px 20px}header span{color:#edc54e}main{display:grid;place-items:center;padding:20px}.c{width:100%;max-width:420px;background:#fff;border-radius:18px;padding:24px;text-align:center}.c img{width:150px;height:150px;border-radius:18px}h1{font-size:25px;line-height:1.25;margin:14px 0 6px}p{margin:0 0 18px;color:#4d5661}.c a{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:99px;font-weight:700;font-size:18px;text-decoration:none;margin-top:10px}.call{background:#edc54e;color:#16191d}.wa{background:#0f7a43;color:#fff}.more{border:1px solid #c9ced4;color:#16191d}footer{text-align:center;padding:16px}footer a{color:#4d5661;display:inline-block;padding:12px}a:focus-visible{outline:3px solid #1f5fbf;outline-offset:2px}
+</style>
+</head>
+<body hidden>
+<header>Showy <span>Dream Home</span></header>
+<main><div class="c"><img src="pics/samples.webp" alt="" width="150" height="150"><h1>Like this design?</h1><p>Contact the Showy team. We will help you choose it for your home.</p><a class="call" href="tel:+919740925180">Call Showy</a><a class="wa" id="wa" href="https://wa.me/919740925180">WhatsApp Showy</a><a class="more" href="https://showy-linkhub.vercel.app/">See our work</a></div></main>
+<footer><a id="staff" href="./">Showy team: sign in</a></footer>
+<script>
+// What a QR label on a sample opens. Our signed-in team goes to the material; anyone else sees only how to reach Showy.
+(function(){var c=(location.hash.slice(1).toUpperCase().match(/^[A-Z]{2}\d{1,6}$/)||[""])[0],on=false;try{on=!!localStorage.getItem((location.hostname==="showydreamhome.github.io"?"showyoffice.":"showyoffice-test.")+"token")}catch(e){}
+if(c&&on)return location.replace("./#item/"+c);
+if(c){document.getElementById("wa").href+="?text="+encodeURIComponent("Hello Showy, I like the sample "+c+". Please tell me more.");document.getElementById("staff").href="./#item/"+c}document.body.hidden=false})();
+</script>
+</body>
+</html>
