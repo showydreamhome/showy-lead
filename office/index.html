@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#16191d">
+<meta name="theme-color" content="#ffffff">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -14,16 +14,19 @@
 <link rel="stylesheet" href="work.css">
 </head>
 <body data-view="list">
+<aside id="side"></aside>
 <header class="top">
-  <a class="brand" href="#work">Showy <span>Office</span></a>
+  <a class="brand" href="#work"><img src="pics/logo.webp" alt="" width="420" height="303">Showy <span>Office</span></a>
+  <span id="clock"></span>
   <p id="testTag" hidden>Test copy</p>
+  <a class="gobtn topgo" href="#add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New task</a>
   <a class="sosb" href="#sos" aria-label="Emergency help">SOS</a>
   <a id="me" class="me" href="#me"></a>
 </header>
 <div id="wait" role="status" hidden></div>
 <main><section id="panel"></section></main>
 <nav class="tabs" aria-label="Main">
-  <a href="#work" data-tab="work"><svg viewBox="0 0 24 24"><path d="M4 6l1.500 1.500L8 5M4 12.500L5.500 14 8 11.500M4 19l1.500 1.500L8 18M12 6.500h8M12 13h8M12 19.500h8"/></svg>Tasks</a>
+  <a href="#work" data-tab="work"><svg viewBox="0 0 24 24"><path d="M4 6l1.500 1.500L8 5M4 12.500L5.500 14 8 11.500M4 19l1.500 1.500L8 18M12 6.500h8M12 13h8M12 19.500h8"/></svg>Home</a>
   <a href="#projects" data-tab="projects"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/></svg>Projects</a>
   <a href="#add" data-tab="add" class="add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add</a>
   <a href="#hub" data-tab="hub"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>Materials</a>
@@ -34,6 +37,7 @@
 <script src="pics.js"></script>
 <script src="report.js"></script>
 <script src="viewer.js"></script>
+<script src="home.js"></script>
 <script src="more.js"></script>
 <script src="xls.js"></script>
 <script src="teams.js"></script>
