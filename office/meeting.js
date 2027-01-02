@@ -98,9 +98,9 @@ function wireMeeting(id){
  on("#mDel",()=>{v.marks.splice(v.marks.indexOf(m),1);M.sel="";touch();again()});f.onsubmit=e=>{e.preventDefault();if(!m.type)return err.textContent="Choose what it is: laminate, paint or other.";M.sel="";again()}}
 function wireStage(s,v){let d=null;
  const at=e=>{const r=s.getBoundingClientRect(),c=x=>+Math.max(.01,Math.min(.99,x)).toFixed(4);return [c((e.clientX-r.left)/r.width),c((e.clientY-r.top)/r.height)]};
- s.onpointerdown=e=>{if(e.button)return;const l=e.target.closest("[data-m],[data-t]"),m=l&&v.marks.find(m=>m.id===(l.dataset.m||l.dataset.t));d={m,tip:!!l?.dataset.t,x:e.clientX,y:e.clientY,moved:false};if(m){e.preventDefault();try{s.setPointerCapture(e.pointerId)}catch{}}};
+ s.onpointerdown=e=>{if(e.button)return;const l=e.target.closest("[data-m],[data-t]"),m=l&&v.marks.find(m=>m.id===(l.dataset.m||l.dataset.t));d={m,tip:!!l?.dataset.t,x:e.clientX,y:e.clientY,moved:false};/* a colour nobody changed by hand follows the arrow tip */d.auto=d.tip&&m&&!m.sl&&m.hex===colourAt($("img",s),m.x,m.y);if(m){e.preventDefault();try{s.setPointerCapture(e.pointerId)}catch{}}};
  s.onpointermove=e=>{if(!d?.m||!d.moved&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<5)return;d.moved=true;const [x,y]=at(e);if(d.tip)Object.assign(d.m,{x,y});else Object.assign(d.m,{lx:x,ly:y});repaint()};
- s.onpointercancel=()=>d=null;s.onpointerup=e=>{const g=d;d=null;if(!g)return;if(g.m){if(g.moved)return touch();M.sel=g.m.id;return again()}if(Math.hypot(e.clientX-g.x,e.clientY-g.y)<8)addMark(...at(e))};
+ s.onpointercancel=()=>d=null;s.onpointerup=e=>{const g=d;d=null;if(!g)return;if(g.m){if(g.moved){if(g.auto){g.m.hex=colourAt($("img",s),g.m.x,g.m.y);const h=$("#mHex");if(M.sel===g.m.id&&h)h.value=g.m.hex;repaint()}return touch()}M.sel=g.m.id;return again()}if(Math.hypot(e.clientX-g.x,e.clientY-g.y)<8)addMark(...at(e))};
  s.onclick=e=>{const l=e.target.closest("[data-m]");if(l&&!e.detail){M.sel=l.dataset.m;again()}}}      // the Enter key on a name
 function step(n){const l=opt().views,k=l.indexOf(viewNow())+n;if(l[k]){M.view=l[k].id;again()}}
 function endShow(){if(M?.mode!=="show")return;M.mode="edit";if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});again()}
